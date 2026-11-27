@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "IdeonLab Connect",
+        "description": "Если поле кода не отображается, существующие ключи будут использованы повторно. Код создаётся в личном кабинете https://ha.ideonlab.ru/. Укажите локальный HTTP-порт HA и email для выпуска сертификата.",
+        "data": {
+          "code": "Одноразовый код",
+          "acme_email": "Email для сертификата",
+          "port": "Локальный HTTP-порт HA",
+          "acme_consent": "Принимаю условия Let’s Encrypt (https://letsencrypt.org/repository/)"
+        }
+      }
+    },
+    "error": {
+      "invalid_email": "Укажите корректный email.",
+      "consent_required": "Для продолжения примите условия Let’s Encrypt.",
+      "invalid_code": "Введите корректный одноразовый код IdeonLab.",
+      "unsupported_platform": "Поддерживаются Linux amd64 и arm64.",
+      "missing_binary": "Бинарник агента отсутствует. Установите опубликованный релиз, а не ветку исходников.",
+      "invalid_binary": "Проверка целостности агента не пройдена. Переустановите доверенный релиз.",
+      "cannot_execute": "Не удалось запустить агент. Проверьте права и настройки файловой системы.",
+      "enrollment_failed": "Не удалось зарегистрировать контроллер. Проверьте код и сеть.",
+      "enrollment_timeout": "Время регистрации истекло. Повторите с тем же кодом."
+    },
+    "abort": {
+      "already_configured": "Интеграция уже настроена.",
+      "already_in_progress": "Настройка уже выполняется.",
+      "single_instance_allowed": "Поддерживается один агент на HA.",
+      "trusted_networks": "Отключите провайдер авторизации trusted_networks перед подключением."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tunnel_state": {
+        "name": "Состояние туннеля"
+      },
+      "upstream_state": {
+        "name": "Локальный HA"
+      },
+      "proxy_trust": {
+        "name": "Доверие к прокси"
+      },
+      "certificate_state": {
+        "name": "Сертификат"
+      },
+      "url": {
+        "name": "Удалённый URL"
+      },
+      "agent_version": {
+        "name": "Версия агента"
+      },
+      "last_error_code": {
+        "name": "Последняя ошибка"
+      }
+    },
+    "binary_sensor": {
+      "remote_ready": {
+        "name": "Удалённый доступ готов"
+      }
+    },
+    "button": {
+      "reconnect": {
+        "name": "Переподключить"
+      }
+    }
+  }
+}

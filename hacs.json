@@ -1,0 +1,7 @@
+{
+  "name": "IdeonLab Connect",
+  "homeassistant": "2026.11.0",
+  "zip_release": true,
+  "filename": "ideonlab_connect.zip",
+  "hide_default_branch": true
+}

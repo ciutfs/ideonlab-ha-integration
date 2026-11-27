@@ -1,0 +1,68 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "IdeonLab Connect",
+        "description": "If the code field is hidden, the existing identity will be reused. Obtain a code at https://ha.ideonlab.ru/. Enter the local HA HTTP port and certificate email.",
+        "data": {
+          "code": "One-time code",
+          "acme_email": "Certificate email",
+          "port": "Local HA HTTP port",
+          "acme_consent": "I accept the Let’s Encrypt subscriber agreement (https://letsencrypt.org/repository/)"
+        }
+      }
+    },
+    "error": {
+      "invalid_email": "Enter a valid email address.",
+      "consent_required": "Accept the Let’s Encrypt subscriber agreement to continue.",
+      "invalid_code": "Enter a valid one-time IdeonLab code.",
+      "unsupported_platform": "Only Linux amd64 and arm64 are supported.",
+      "missing_binary": "Agent binary missing. Install the published release, not the source branch.",
+      "invalid_binary": "Agent integrity check failed. Reinstall from a trusted release.",
+      "cannot_execute": "Could not execute the agent. Check permissions and filesystem settings.",
+      "enrollment_failed": "Enrollment failed. Check the code and network, then retry.",
+      "enrollment_timeout": "Enrollment timed out. Retry with the same code."
+    },
+    "abort": {
+      "already_configured": "Already configured.",
+      "already_in_progress": "Configuration already in progress.",
+      "single_instance_allowed": "Only one agent per HA instance is supported.",
+      "trusted_networks": "Disable the trusted_networks authentication provider before connecting."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "tunnel_state": {
+        "name": "Tunnel state"
+      },
+      "upstream_state": {
+        "name": "Upstream state"
+      },
+      "proxy_trust": {
+        "name": "Proxy trust"
+      },
+      "certificate_state": {
+        "name": "Certificate state"
+      },
+      "url": {
+        "name": "Remote URL"
+      },
+      "agent_version": {
+        "name": "Agent version"
+      },
+      "last_error_code": {
+        "name": "Last error code"
+      }
+    },
+    "binary_sensor": {
+      "remote_ready": {
+        "name": "Remote access ready"
+      }
+    },
+    "button": {
+      "reconnect": {
+        "name": "Reconnect"
+      }
+    }
+  }
+}

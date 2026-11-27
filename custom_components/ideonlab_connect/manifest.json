@@ -1,0 +1,12 @@
+{
+  "domain": "ideonlab_connect",
+  "name": "IdeonLab Connect",
+  "codeowners": ["@ciutfs"],
+  "config_flow": true,
+  "documentation": "https://github.com/ciutfs/ideonlab-ha-integration",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/ciutfs/ideonlab-ha-integration/issues",
+  "requirements": [],
+  "version": "0.2.1"
+}
