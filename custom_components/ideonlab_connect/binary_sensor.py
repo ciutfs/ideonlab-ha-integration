@@ -1,4 +1,4 @@
-"""Remote access readiness, not just an active gateway session."""
+"""Transport readiness, without synthetic requests to Home Assistant."""
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 from .entity import ConnectEntity
 
@@ -16,5 +16,5 @@ class RemoteReady(ConnectEntity, BinarySensorEntity):
     @property
     def is_on(self):
         s = self.coordinator.data or {}
-        return (s.get("tunnel_state") == "connected" and s.get("upstream_state") == "ok"
-                and s.get("proxy_trust") == "ok" and s.get("certificate_state") in {"valid", "expiring"})
+        return (s.get("tunnel_state") == "connected"
+                and s.get("certificate_state") in {"valid", "expiring"})

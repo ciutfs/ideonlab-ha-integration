@@ -1,11 +1,12 @@
+# Build output and runtime state
 **/dist/
 **/bin/
-/go/
 .storage/
-.DS_Store
-**/__pycache__/
-**/node_modules/
-**/vendor/
+*.log
+/logs/
+coverage.out
+
+# Secrets, credentials, certificates
 .env
 .env.*
 *.env
@@ -21,3 +22,44 @@
 smtp.credentials.json
 credential
 enrollment.token
+
+# Local databases, dumps, backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.sql.gz
+*.bak
+/backup/
+/backups/
+
+# Caches and temporary files
+**/__pycache__/
+*.pyc
+**/node_modules/
+**/vendor/
+.DS_Store
+*~
+*.tmp
+*.swp
+
+# IDE and local developer settings
+.idea/
+.vscode/
+*.iml
+.opencode/
+opencode.json
+
+# Internal development materials — never publish
+TODO.md
+AGENTS.md
+CLAUDE.md
+/prompts/
+/completed/
+/internal/
+SECURITY_AUDIT.md
+TEST_REPORT.md
+PERFORMANCE_REPORT.md
+RELEASE_READINESS.md
+DEPLOYMENT_PLAN.md
+ROLLBACK_PLAN.md

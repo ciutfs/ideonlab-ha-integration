@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Account, subscription and support
+    url: https://ha.ideonlab.ru/
+    about: Billing, enrollment codes and service questions are handled in your account.
+  - name: Security vulnerability
+    url: https://github.com/ciutfs/ideonlab-ha-integration/security/policy
+    about: Please report vulnerabilities privately, not as public issues.

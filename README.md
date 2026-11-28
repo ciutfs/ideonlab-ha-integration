@@ -1,67 +1,336 @@
-# IdeonLab Connect — интеграция Home Assistant
+# IdeonLab Connect
 
-Удалённый доступ к Home Assistant через существующий IdeonLab Gateway без проброса портов. Custom Integration, а не App/Add-on. Не требует Supervisor, Docker socket или дополнительного контейнера.
+Remote access to your Home Assistant — without port forwarding, without a public
+("white") IP address, and without a VPN app on your phone.
 
-## Установка пользователем
+IdeonLab Connect is a Home Assistant **custom integration**. It runs a small
+native agent next to Home Assistant and connects it to the IdeonLab cloud service
+over an outbound, mutually authenticated TLS tunnel. Your Home Assistant keeps
+its normal login; visitors reach it through your personal HTTPS address.
 
-1. Home Assistant 2026.11+, Linux x86_64 или aarch64. Встроенный HTTP-сервер HA должен отвечать на IPv4 loopback без локального TLS. В установках с локальным TLS эта версия не поддерживается.
-2. Откройте Настройки → Marketplace → Добавить по ссылке, подключите GitHub и добавьте `https://github.com/ciutfs/ideonlab-ha-integration`.
-3. Установите IdeonLab Connect из опубликованного релиза, не из ветки исходников. При необходимости перезапустите HA.
-4. Настройки → Устройства и службы → Добавить интеграцию → IdeonLab Connect. Получите одноразовый код в личном кабинете https://ha.ideonlab.ru/; укажите его, email для Let's Encrypt, локальный порт HA (обычно 8123; новые HA OS могут использовать 80) и примите соглашение CA.
-5. Настройки → Система → Сеть → HTTP server: включите Trust X-Forwarded-For и добавьте только `127.0.0.1` в Trusted proxies, сохраняя существующие необходимые записи. Не добавляйте его в trusted_networks. Интеграция намеренно отказывается работать при наличии провайдера авторизации trusted_networks. Не доверяйте loopback, если на хосте исполняется ненадёжный код: локальные процессы смогут подделать заголовок. При необходимости перезапустите HA по подсказке интерфейса.
-6. У устройства IdeonLab Connect появятся сенсоры статуса туннеля, локального HA, доверия к прокси, сертификата, URL, версии и ошибки; бинарный сенсор готовности и кнопка переподключения. Готовность — локальная проверка, не внешний E2E тест. Откройте URL через мобильный интернет и проверьте вход и WebSocket.
+> IdeonLab Connect depends on the hosted IdeonLab infrastructure (account service
+> and tunnel gateway) and requires an active subscription. It is not a
+> self-hosted replacement for a reverse proxy. Service availability depends on
+> the IdeonLab service and your network connection; no uptime guarantee is made.
 
-## Управление и состояние
+- Documentation: this README · [Русская версия](README.ru.md)
+- Account & subscription: <https://ha.ideonlab.ru/>
+- Issues: [GitHub Issues](https://github.com/ciutfs/ideonlab-ha-integration/issues)
+- Security reports: [SECURITY.md](SECURITY.md)
+- Changelog: [CHANGELOG.md](CHANGELOG.md)
 
-- Отключение/выгрузка интеграции останавливает агент; включение запускает его. Агент перезапускается при неожиданном выходе с backoff. Кнопка переподключения перезапускает только процесс агента.
-- Состояние агента находится в `.storage/ideonlab_connect/` внутри конфигурации HA, не в custom_components. Секреты лежат в файлах с правами 0600, каталог 0700; доступ к HA-конфигурации и её резервным копиям должен быть защищён. Временный enrollment.token сохраняется существующим Go-кодом для повторной попытки и удаляется при успешной регистрации. В Config Entry код не хранится.
-- Удаление интеграции останавливает процесс, но сознательно сохраняет идентичность для переустановки. Для смены контроллера/полного удаления сначала отключите/удалите интеграцию, отзовите старый контроллер в кабинете, затем удалите только каталог `.storage/ideonlab_connect/` и настройте заново. Не запускайте одновременно прежний App и интеграцию с одними ключами.
-- Для перехода с App проще создать отдельный контроллер, отключить App и после проверки отозвать старый. Автоматического импорта /data нет. При ручном переносе состояния нужен остановленный App и полный набор файлов; эту миграцию следует протестировать отдельно.
-- Обновление через Marketplace заменяет файлы интеграции, но не состояние. Перезапуск HA необходим, чтобы загрузить новую версию агента. Откат: переустановить предыдущий совместимый релиз и перезапустить HA.
+## Features
 
-## Сборка и публикация владельцем
+- Outbound-only connectivity: no router configuration, no open inbound ports,
+  no public IP required on your side.
+- Personal HTTPS address with a publicly trusted Let's Encrypt certificate,
+  issued and renewed automatically.
+- Mutual TLS between your agent and the IdeonLab gateway; per-controller
+  credentials that can be revoked from your account.
+- Real visitor IP addresses are preserved end to end, so Home Assistant
+  features such as IP bans keep working correctly.
+- Native Go agent managed by the integration: no Supervisor, no Docker socket,
+  no extra container.
+- Tunnel status, certificate status and last-request diagnostics as Home
+  Assistant entities; a reconnect button for manual recovery.
+- English and Russian UI translations.
 
-Это исходный репозиторий Python-интеграции, а не готовый установочный ZIP.
-Публичный репозиторий: `ciutfs/ideonlab-ha-integration`. Прежнее дополнение для
-Supervisor остаётся отдельно в `ciutfs/ideonlab-ha-addons`.
-Исходники Go нужны только владельцу для сборки и хранятся в локальном `go/`,
-исключённом из Git. При установке пользователь получает готовые бинарники в ZIP.
+## Requirements
 
-```bash
-make -C go/agent build
-python3 scripts/package_release.py v0.2.1
+| Component | Requirement |
+| --- | --- |
+| Home Assistant | 2026.11.0 or newer (Core, Container, OS, Supervised) |
+| Platform | Linux on `x86_64`/`amd64` or `aarch64`/`arm64` |
+| Home Assistant HTTP | Plain HTTP reachable on IPv4 loopback (`127.0.0.1`), default port 8123 (some newer HA OS installations use port 80) |
+| Account | IdeonLab Connect account with an active subscription at <https://ha.ideonlab.ru/> |
+
+Not supported: Home Assistant installations that serve **local TLS** on the
+HTTP port, non-Linux hosts, and installations using the `trusted_networks`
+auth provider (the integration refuses to set up while it is enabled).
+
+## Installation via HACS
+
+1. In HACS, open **Custom repositories** and add
+   `https://github.com/ciutfs/ideonlab-ha-integration` with category
+   **Integration**. (If your HACS version shows a Marketplace layout, use its
+   "add repository by URL" section.)
+2. Install **IdeonLab Connect** from the published release (not from a source
+   branch). Restart Home Assistant if HACS asks you to.
+3. Go to **Settings → Devices & services → Add integration → IdeonLab Connect**.
+
+Adding the custom repository is not the same as being listed in the default
+HACS catalog; the integration is distributed through this repository's releases.
+
+## Connecting your Home Assistant
+
+Before adding the integration, configure the HTTP server (step 1 below); it is
+required for correct visitor IP handling and is easier to do first.
+
+### 1. Trusted proxies and X-Forwarded-For
+
+The request path is:
+
+```text
+Visitor → IdeonLab cloud (HTTPS) → outbound mTLS tunnel → local agent
+        → http://127.0.0.1:<port> → Home Assistant
 ```
 
-Go 1.25.5+, Python 3.13+. Результат: `dist/ideonlab_connect.zip`, содержит
-manifest.json в корне архива и оба ELF-бинарника в bin/. Marketplace использует
-`hacs.json` (`zip_release: true`). Выпуск производится вручную после сборки и
-проверки ZIP; автоматический release workflow не требуется. Ветка исходников
-не содержит бинарники, env-файлы или приватные ключи.
+The agent connects to Home Assistant from `127.0.0.1` and passes the visitor's
+real address in `X-Forwarded-For`. Tell Home Assistant to trust exactly that
+one local proxy:
 
-```bash
-git tag v0.2.1
-git push origin v0.2.1
-gh release create v0.2.1 dist/ideonlab_connect.zip \
-  --repo ciutfs/ideonlab-ha-integration --verify-tag \
-  --title "IdeonLab Connect 0.2.1" --notes "First Home Assistant integration release"
+- **Settings → System → Network → HTTP server**, expand **Reverse proxy**:
+  - enable **Trust X-Forwarded-For** (`use_x_forwarded_for`);
+  - add `127.0.0.1/32` to **Trusted proxies**, keeping any existing entries
+    you still need.
+- Save, **restart Home Assistant**, and confirm the new HTTP configuration
+  when Home Assistant asks (before its automatic rollback).
+
+Notes:
+
+- `127.0.0.1/32` trusts a single loopback address, not a network. This is trust
+  in the forwarded IP header, not a login bypass: normal Home Assistant
+  authentication still applies. Other local processes can also reach Home
+  Assistant from loopback, so keep the host environment trusted. Do not add
+  the cloud gateway address, whole Docker/local subnets, or `::1` unless you
+  have verified that route yourself.
+- Do **not** add the integration to `trusted_networks`; the integration blocks
+  that auth provider on purpose.
+- **Home Assistant 2026.11:** after the one-time HTTP migration, `http:` YAML
+  is ignored. Use the HTTP server UI above; do not edit `.storage/http` by hand.
+- For installations where HTTP is still configured via YAML (initial migration
+  only — this does not extend support below 2026.11), merge into the existing
+  `http:` block instead of creating a second one:
+
+  ```yaml
+  http:
+    use_x_forwarded_for: true
+    trusted_proxies:
+      - 127.0.0.1/32
+  ```
+
+  Back up `configuration.yaml` first, validate, restart Home Assistant and
+  confirm the imported configuration. Reconnecting the agent does not apply
+  HTTP settings.
+
+If you run the agent in a different way (standalone Docker agent, another
+machine), the direct proxy address will differ. Check the Home Assistant log
+after your own request and trust only the exact address you see (`/32` for
+IPv4, `/128` for IPv6).
+
+### 2. Add the integration
+
+In the IdeonLab Connect setup form provide:
+
+- **One-time enrollment code** — create it in your account at
+  <https://ha.ideonlab.ru/>. The code is single-use and is not stored in the
+  config entry.
+- **Email for Let's Encrypt** — used for certificate issuance notices.
+- **Local Home Assistant port** — usually `8123` (some newer HA OS
+  installations use `80`).
+- Accept the Let's Encrypt CA agreement.
+
+The integration enrolls the controller, starts the agent and obtains the
+public certificate. Your personal HTTPS address is shown in the integration
+entities and in your account.
+
+### 3. External URL
+
+Open your personal HTTPS address yourself (for example from mobile data) and
+log in to Home Assistant. The integration performs **no active probes** of
+your Home Assistant: before the first real request the upstream state is
+`unknown`. Optionally set the same address as Home Assistant's External URL
+(**Settings → System → Network**) so links generated by Home Assistant use it.
+
+The setup form links to your HA network settings via the official
+[My Home Assistant redirect](https://my.home-assistant.io/redirect/network/);
+your account page also offers "copy proxy IP" / "copy YAML" helpers. Home
+Assistant settings are never changed automatically.
+
+## Entities and controls
+
+- Sensors: tunnel state, result of the last real user request to Home
+  Assistant, proxy trust (observed, not probed), certificate state, public
+  URL, agent version, last error code.
+- Binary sensor **"TLS tunnel ready"** means the transport is connected and
+  the public certificate is valid. It does **not** prove that Home Assistant
+  itself is reachable.
+- **Reconnect** button restarts the agent immediately (the previous process is
+  stopped and reaped first).
+- **Options** (integration settings): change the ACME email and local port.
+  Saving reloads the entry; no re-enrollment or new controller is needed.
+  Options override the original values; secrets are never part of options.
+
+## Updating
+
+1. Update IdeonLab Connect in HACS (published release ZIP).
+2. Reload the integration or restart Home Assistant.
+
+Updates replace `custom_components/ideonlab_connect` but never touch the agent
+state in `.storage/ideonlab_connect/`: identity, keys and certificates survive
+updates. To roll back, install the previous compatible release ZIP the same
+way; state is preserved. Rolling back to 0.2.1 or older is not recommended
+(those versions used active availability probes).
+
+The legacy Supervisor add-on repository `ciutfs/ideonlab-ha-addons` is an
+archive of 0.2.0. Before switching to this integration, stop the add-on and
+disable its autostart. There is no automatic import of the add-on's `/data`
+state; with a one-controller plan, revoke the old controller in your account
+and enroll a new one.
+
+## Security overview
+
+- The agent opens an **outbound mTLS/Yamux tunnel**; each controller has its
+  own credentials and certificates, revocable from your account. Revocation
+  stops remote access without touching your local Home Assistant.
+- Browser TLS terminates at the local agent; the hop to Home Assistant is
+  plain HTTP on loopback inside your own host.
+- The agent's management listener binds to loopback only, on a dynamic port
+  with a random per-run token; it is not reachable through the tunnel.
+- Private keys and credentials are stored in `.storage/ideonlab_connect/`
+  with `0600` files inside a `0700` directory. Protect access to your Home
+  Assistant configuration and its backups accordingly.
+- Visitor IP addresses are transferred through the trusted-proxy chain; the
+  gateway rejects connections without a valid PROXY header from its trusted
+  front proxy, and spoofed `X-Forwarded-For` values from visitors are not
+  accepted.
+- No active HTTP/TCP health checks of your Home Assistant are performed;
+  upstream state is observed passively from real user requests.
+- Enrollment codes are single-use; subprocess output and secrets are not
+  written to the integration's Python logs or UI.
+
+This reduces exposure compared with port forwarding, but no remote-access
+solution can be "absolutely secure": keep Home Assistant updated, use strong
+credentials and MFA, and keep your host environment trusted.
+
+## Known limitations
+
+- Requires the hosted IdeonLab service and an active subscription; if the
+  service or your uplink is down, remote access is unavailable. Local Home
+  Assistant operation is unaffected.
+- Linux `amd64`/`arm64` only; Home Assistant 2026.11.0+ only.
+- Home Assistant must serve plain HTTP on IPv4 loopback; local-TLS setups are
+  not supported by this version.
+- One integration entry and one agent runtime per Home Assistant instance.
+- `trusted_networks` auth provider is not supported.
+- Subscriptions are purchased and renewed by email contact (see your account
+  page); there is no automatic online payment or auto-renewal at this time.
+- The tunnel status does not guarantee Home Assistant availability; see
+  Troubleshooting.
+- No automatic migration of the legacy add-on state.
+
+## FAQ
+
+**Do I need a public IP or router changes?**
+No. The agent connects outbound; nothing is forwarded to your home network.
+
+**Do I need a VPN on my phone?**
+No. Visitors open your personal HTTPS address in a browser or the Companion
+app; normal Home Assistant login applies.
+
+**Does the service see my traffic?**
+TLS for your personal address terminates at your local agent. The cloud
+gateway routes the encrypted stream and does not decrypt your browser TLS.
+Account, subscription and connection metadata are processed by the service.
+
+**What happens if my subscription expires?**
+Remote access through the tunnel stops; your local Home Assistant keeps
+working. Renew by contacting support from your account page, then reconnect.
+
+**Can I move the integration to another Home Assistant?**
+Enroll a new controller with a new one-time code. Revoke the old controller
+in your account. Do not run two agents with the same identity.
+
+**Where are the agent's files?**
+In `.storage/ideonlab_connect/` inside your Home Assistant configuration
+directory, not in `custom_components`. Removing the integration stops the
+agent but deliberately keeps the identity for reinstallations; to fully
+remove it, revoke the controller in your account first, then delete that
+directory.
+
+## Troubleshooting
+
+- **"TLS tunnel ready" is on, but the site does not open.** The sensor only
+  reflects transport + certificate. Check the local HTTP port, the agent
+  state, and the Home Assistant log after your own request.
+- **HTTP 400 from Home Assistant** usually means an untrusted proxy: verify
+  `use_x_forwarded_for` and the exact `127.0.0.1/32` entry, then restart Home
+  Assistant and confirm the configuration. The 400 code alone does not prove
+  the cause.
+- **HTTP 503** is not proof of a `trusted_proxies` problem; it can come from
+  Home Assistant or another component on the path. Do not widen
+  `trusted_proxies` to "fix" a 503.
+- **HTTP 502** is returned by the agent when it cannot connect to the local
+  Home Assistant upstream (wrong port, HA stopped, local TLS).
+- **HTTP 401 from the API** means Home Assistant answered and wants a login;
+  it is not an availability error.
+- **Enrollment errors:** `invalid_code` (typo/format), `expired_code`
+  (generate a new one), `used_code` (the code was already consumed).
+- **Agent keeps restarting:** check the last-error sensor and the Home
+  Assistant log; the integration retries with backoff.
+
+### Debug logging for support requests
+
+By default the integration logs at the standard production level. When
+support asks for diagnostics, enable debug logging in Home Assistant
+(`configuration.yaml`, then restart):
+
+```yaml
+logger:
+  default: info
+  logs:
+    custom_components.ideonlab_connect: debug
 ```
 
-Для публикации в общем каталоге дополнительно понадобится успешная проверка HACS action с category integration без ignore, hassfest и заявка в каталог; добавление пользовательского репозитория не равно включению в каталог.
+The agent also maintains a local diagnostics snapshot
+(`.storage/ideonlab_connect/status.json`). Request bodies, tokens and keys
+are not logged. Attach the relevant log excerpts to your support request and
+remove anything you consider private.
 
-## Архитектура
+## Support
 
-Python Config Flow → дочерний Go agent → исходящий mTLS/Yamux → существующий Gateway. Браузерский TLS завершается на агенте, далее HTTP на 127.0.0.1:<port>. Management listener только loopback на динамическом порту с случайным токеном, не доступен из туннеля. Никаких новых публичных портов и изменений backend/gateway. При неизвестном/неверном доверии к прокси агент отклоняет пользовательский HTTP (503). Проверка статуса выполняется через атомарный локальный JSON.
+- Account, subscription and contact email: <https://ha.ideonlab.ru/>
+- Bugs and feature requests:
+  [GitHub Issues](https://github.com/ciutfs/ideonlab-ha-integration/issues)
+- Vulnerabilities: follow [SECURITY.md](SECURITY.md) (do not open public
+  issues for security problems).
 
-В локальном Go-дереве сохранены исходники проекта для сборки и сквозных тестов,
-но это дерево не публикуется в Git. В установочный релиз попадает только
-скомпилированный агент. Backend и gateway в репозиторий и ZIP не включаются.
+## For developers
 
-## Проверки перед production
+The repository contains the Python integration and a **client-only** Go
+source snapshot (`go/`) used to build the bundled native agent. The snapshot
+is generated from the canonical development workspace by
+`scripts/sync_native_snapshot.py` strictly against the allowlist in
+`scripts/native_source.py` (the `./agent` package closure and its
+self-contained tests); server-side components are not published here.
+Do not edit `go/` by hand.
 
-- Локально: Python unit tests, Go test/race/vet, сборка amd64/arm64 и проверка ZIP.
-- Для включения в общий каталог отдельно выполнить HACS action и hassfest.
-- На чистых HA OS (amd64/arm64) и Container 2026.11: установка, регистрация, ACME, внешний URL, login, WebSocket и Companion.
-- Неверный код, отсутствующий интернет, неправильный port, недоверенный прокси (503), отключение, рестарт и потеря процесса HA, обновление и откат с сохранением ключей.
-- Проверка, что без пароля /api/ возвращает 401, заголовки клиента не подделываются, management endpoint не доступен извне. Проверка IPv4 loopback и прав запуска ELF в каждом образе HA.
+```bash
+python3.14 -m venv /tmp/ideonlab-unit-env
+/tmp/ideonlab-unit-env/bin/python -m pip install -r tests/requirements.txt
+make test PYTHON=/tmp/ideonlab-unit-env/bin/python      # Python + Go tests, vet
+make package PYTHON=/tmp/ideonlab-unit-env/bin/python   # build agents + release ZIP + release gate
+```
 
-Не заявляется production-ready до прохождения этих тестов. Исходная Go реализация ACME и gateway не заменены.
+Requirements: Go 1.26.11+, Python 3.14 (Home Assistant 2026.11 requires
+3.14.2+). `make check-native WORKSPACE_GO=<path>` verifies byte-for-byte
+parity with a development workspace; standalone builds use the committed
+snapshot.
+
+The release ZIP (`dist/v<version>/ideonlab_connect.zip`) is assembled from an
+explicit allowlist: integration files, translations, brand assets and the two
+Linux agent binaries with pinned SHA-256 hashes (`bin/sha256.json`,
+`bin/build.json`). `scripts/check_public_release.py` inspects the final ZIP
+and the tracked repository tree (composition, secrets, internal documents,
+version consistency, licenses, HACS compatibility) and blocks publication on
+any violation; it runs as part of `make package` and in CI.
+
+## License
+
+No open-source license has been declared for this repository's own source
+code yet; distribution terms are being finalized by IdeonLab. The integration
+is distributed to subscribers through HACS releases of this repository.
+
+Third-party open-source components bundled in the native agent retain their
+original licenses and authors — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+and the [`licenses/`](licenses/) directory.

@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest an improvement for IdeonLab Connect
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem you want solved. Subscription and account
+        features belong to the hosted service; contact support from your
+        account at https://ha.ideonlab.ru/ for those.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / use case
+      description: What are you trying to do, and what is missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Optional; alternatives you considered are welcome too
+  - type: input
+    id: environment
+    attributes:
+      label: Environment (optional)
+      description: Home Assistant version, installation type, architecture

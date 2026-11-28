@@ -2,6 +2,7 @@
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.exceptions import HomeAssistantError
 from .agent import AgentError
+from .const import DOMAIN
 from .entity import ConnectEntity
 
 
@@ -20,5 +21,5 @@ class Reconnect(ConnectEntity, ButtonEntity):
         try:
             await self.runtime.restart()
         except AgentError as err:
-            raise HomeAssistantError(str(err)) from err
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key=str(err)) from err
         await self.coordinator.async_request_refresh()

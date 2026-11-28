@@ -3,17 +3,24 @@
     "step": {
       "user": {
         "title": "IdeonLab Connect",
-        "description": "If the code field is hidden, the existing identity will be reused. Obtain a code at https://ha.ideonlab.ru/. Enter the local HA HTTP port and certificate email.",
+        "description": "**1. Prepare HA.** Stop the legacy add-on and disable auto-start. In Settings → System → Network → HTTP server, enable Trust X-Forwarded-For and add **127.0.0.1/32** to Trusted proxies. Keep required existing entries and the HTTP port. Apply and restart as directed by HA, then confirm the new HTTP configuration when prompted before its automatic rollback. Reopen this form after restarting.\n\nThe Custom Integration runs an agent forwarding to http://127.0.0.1:<port>. /32 means exactly one local IPv4 address, not the cloud or a whole network. Do not add it to trusted_networks; HA login remains required. Separate add-on/container agents may have a different proxy address.\n\n**configuration.yaml reference:** HA 2026.11 ignores HTTP YAML after its one-time migration; use the HTTP server settings above. Only where YAML is still supported or for the initial migration, back up configuration.yaml (usually /config), merge the example into one http section, preserve other settings/proxies, validate and restart HA. With http: !include, edit the included file without the outer http line. Confirm a migrated configuration in HA if prompted. Do not edit .storage/http.\n\n```yaml\nhttp:\n  use_x_forwarded_for: true\n  trusted_proxies:\n    - 127.0.0.1/32\n```\n\n**2. Connect.** Obtain a code at https://ha.ideonlab.ru/, enter the certificate email and local HTTP port (usually 8123; some installations use 80), and accept the CA agreement. A hidden code field means saved keys are reused. Open the remote URL on the IdeonLab Connect device afterwards.\n\nThe integration does not change HTTP settings automatically or run HA probes. TLS tunnel readiness does not guarantee an HA response. A 503 alone does not diagnose trusted_proxies: check agent/tunnel, certificate, port and logs. A proxy warning in HA logs (often with 400) is evidence to check proxy trust.",
         "data": {
           "code": "One-time code",
           "acme_email": "Certificate email",
           "port": "Local HA HTTP port",
           "acme_consent": "I accept the Let’s Encrypt subscriber agreement (https://letsencrypt.org/repository/)"
+        },
+        "data_description": {
+          "port": "[Open HA network / HTTP settings](/config/network) and expand HTTP server → Reverse proxy. This opens the current HA instance; reopen this setup form afterwards if needed. Copy the trusted proxy address: `127.0.0.1/32`.\n\n`use_x_forwarded_for` tells HA to use the visitor's IP from X-Forwarded-For. `trusted_proxies` specifies which immediate proxies may supply it. HA login is still required. HTTP changes require restarting **Home Assistant**; saving in the HTTP UI offers a restart. Confirm the new configuration when prompted. Restarting only the agent is insufficient."
         }
       }
     },
     "error": {
       "invalid_email": "Enter a valid email address.",
+      "invalid_port": "Enter a local HTTP port between 1 and 65535.",
+      "expired_code": "The code has expired. Request a new code in your IdeonLab account.",
+      "used_code": "The code was used with another key. Request a new code in your IdeonLab account.",
+      "agent_in_use": "Another agent owns this state directory. Stop it before configuring the integration.",
       "consent_required": "Accept the Let’s Encrypt subscriber agreement to continue.",
       "invalid_code": "Enter a valid one-time IdeonLab code.",
       "unsupported_platform": "Only Linux amd64 and arm64 are supported.",
@@ -24,11 +31,37 @@
       "enrollment_timeout": "Enrollment timed out. Retry with the same code."
     },
     "abort": {
+      "local_tls": "This version requires a local HA HTTP server without TLS. No network probes were performed.",
       "already_configured": "Already configured.",
       "already_in_progress": "Configuration already in progress.",
       "single_instance_allowed": "Only one agent per HA instance is supported.",
       "trusted_networks": "Disable the trusted_networks authentication provider before connecting."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Agent settings",
+        "description": "Saving restarts only the agent, preserving keys, certificates and identity. The local HTTP port must be reachable on 127.0.0.1 without TLS.\n\nIn Settings → System → Network → HTTP server enable Trust X-Forwarded-For and add 127.0.0.1/32 to Trusted proxies, preserving required entries and other settings. Apply/restart as directed by HA and confirm the new HTTP configuration when prompted. /32 means one local IPv4 address, not a network; do not add it to trusted_networks.\n\nconfiguration.yaml reference (HA 2026.11 ignores HTTP YAML after one-time migration; use the interface above):\n\n```yaml\nhttp:\n  use_x_forwarded_for: true\n  trusted_proxies:\n    - 127.0.0.1/32\n```\n\nOnly where YAML is still supported: back up, merge into one http section, validate and restart HA. With http: !include, edit the included file without the outer http line. Do not edit .storage/http. Settings are not changed automatically. No HA probes run. A 503 alone does not identify a proxy trust problem; check tunnel, certificate, port and logs.",
+        "data": {"acme_email": "Certificate email", "port": "Local HA HTTP port"},
+        "data_description": {
+          "port": "[Open HA network / HTTP settings](/config/network) → HTTP server → Reverse proxy. Trusted proxy: `127.0.0.1/32`. `use_x_forwarded_for` uses the visitor's IP from X-Forwarded-For; `trusted_proxies` restricts which immediate proxies may supply it. HTTP changes require restarting Home Assistant, not just the agent. Confirm the new HTTP configuration when prompted."
+        }
+      }
+    },
+    "error": {"invalid_email": "Enter a valid email address.", "invalid_port": "Enter a port between 1 and 65535."}
+  },
+  "exceptions": {
+    "local_tls": {"message": "Local TLS is enabled for the HA HTTP server. This version requires local HTTP on IPv4 loopback."},
+    "trusted_networks": {"message": "Disable the trusted_networks authentication provider before enabling remote access."},
+    "invalid_settings": {"message": "The saved email or HTTP port is invalid. Change the integration options."},
+    "missing_identity": {"message": "The local identity is incomplete. Restore its backup or remove and configure the integration again. Saved files are not deleted automatically."},
+    "unsupported_platform": {"message": "The native agent supports Linux amd64 and arm64 only."},
+    "missing_binary": {"message": "The agent is missing. Install the HACS release ZIP instead of the source branch."},
+    "invalid_binary": {"message": "Agent integrity verification failed. Reinstall a trusted HACS release."},
+    "cannot_execute": {"message": "The agent could not start. Check filesystem permissions and available disk space."},
+    "agent_in_use": {"message": "Another runtime already owns the agent. Stop the previous instance and retry."},
+    "not_running": {"message": "The agent is stopped. Enable or reload the integration first."}
   },
   "entity": {
     "sensor": {
@@ -36,10 +69,10 @@
         "name": "Tunnel state"
       },
       "upstream_state": {
-        "name": "Upstream state"
+        "name": "Last user request to HA"
       },
       "proxy_trust": {
-        "name": "Proxy trust"
+        "name": "Proxy trust (not probed)"
       },
       "certificate_state": {
         "name": "Certificate state"
@@ -56,7 +89,7 @@
     },
     "binary_sensor": {
       "remote_ready": {
-        "name": "Remote access ready"
+        "name": "TLS tunnel ready"
       }
     },
     "button": {

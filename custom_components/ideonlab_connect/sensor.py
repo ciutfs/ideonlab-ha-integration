@@ -28,4 +28,6 @@ class ConnectSensor(ConnectEntity, SensorEntity):
             return {"proxy_source": data.get("proxy_source"), "detail": data.get("proxy_detail")}
         if self.key == "certificate_state":
             return {"expires_at": data.get("certificate_expires_at")}
+        if self.key == "last_error_code":
+            return {"message": data.get("last_error")}
         return None
