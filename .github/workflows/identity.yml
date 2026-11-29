@@ -1,0 +1,33 @@
+name: Commit identity check
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify release author identity
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            python3 scripts/check_commit_identity.py "$BASE_SHA..$HEAD_SHA"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            python3 scripts/check_commit_identity.py --tag "$REF_NAME"
+          elif [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            python3 scripts/check_commit_identity.py "$AFTER"
+          else
+            python3 scripts/check_commit_identity.py "$BEFORE..$AFTER"
+          fi
