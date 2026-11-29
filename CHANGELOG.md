@@ -6,8 +6,30 @@ follow the integration `manifest.json` and the published HACS release ZIP.
 
 ## [Unreleased]
 
+## [0.2.3]
+
+### Fixed
+
+- Agent status freshness: the native agent now rewrites its diagnostics
+  snapshot (`status.json`) on every 30-second maintenance tick even when the
+  content is unchanged. Previously a steady connected tunnel stopped
+  refreshing the file, and Home Assistant reported
+  `agent_unavailable` / `stale_status` with remote access marked not ready
+  while the tunnel was actually up and passing traffic. The per-request
+  write optimization is preserved; no protocol, enrollment or certificate
+  changes. Updating requires no re-enrollment.
+
+## [0.2.2]
+
 ### Added
 
+- Options flow: change the ACME email and local Home Assistant port without
+  re-enrollment; saving reloads the integration cleanly.
+- Step-by-step RU/EN guidance in the setup and options forms: HTTP server
+  UI configuration, exact `127.0.0.1/32` trusted proxy, merging existing
+  settings, restart/confirm flow, and 400/502/503 explanations; a link to
+  the current Home Assistant network settings.
+- Config-entry migration 1.1 → 1.2 preserving email/port and identity.
 - Professional English and Russian documentation (`README.md`,
   `README.ru.md`), security policy and issue templates.
 - Third-party license notices for every open-source module compiled into the
@@ -23,21 +45,6 @@ follow the integration `manifest.json` and the published HACS release ZIP.
   required to build and unit-test the native agent. Server-side components
   are no longer part of the public repository. Release binaries are
   functionally unchanged.
-
-## [0.2.2]
-
-### Added
-
-- Options flow: change the ACME email and local Home Assistant port without
-  re-enrollment; saving reloads the integration cleanly.
-- Step-by-step RU/EN guidance in the setup and options forms: HTTP server
-  UI configuration, exact `127.0.0.1/32` trusted proxy, merging existing
-  settings, restart/confirm flow, and 400/502/503 explanations; a link to
-  the current Home Assistant network settings.
-- Config-entry migration 1.1 → 1.2 preserving email/port and identity.
-
-### Changed
-
 - Tunnel readiness now means connected transport plus a valid public
   certificate; Home Assistant availability is observed passively from real
   user requests instead of active local probes.

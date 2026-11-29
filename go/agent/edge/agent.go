@@ -64,16 +64,16 @@ type Config struct {
 	// RequireVisitorIP enables the production proxy mode that rejects requests
 	// whose authenticated client address is not a real visitor (loopback,
 	// link-local). It mirrors the gateway's required-PROXY mode.
-	RequireVisitorIP bool
-	Version         string
+	RequireVisitorIP   bool
+	Version            string
 	IntegrationVersion string
-	Profile         string
-	Panel           Panel
-	BackoffMin      time.Duration
-	BackoffMax      time.Duration
-	Dial            transport.Dialer
-	Issuer          Issuer
-	HTTP            *http.Client
+	Profile            string
+	Panel              Panel
+	BackoffMin         time.Duration
+	BackoffMax         time.Duration
+	Dial               transport.Dialer
+	Issuer             Issuer
+	HTTP               *http.Client
 }
 
 // Panel is the local management copy. Home Assistant text stays outside the
@@ -116,6 +116,7 @@ type Agent struct {
 	renewMu       sync.Mutex
 	transportMu   sync.Mutex
 	maxStreams    int
+	maintainEvery time.Duration
 	base          context.Context
 	extra         sync.WaitGroup
 	expiringNoted bool
@@ -179,15 +180,16 @@ func New(cfg Config) (*Agent, error) {
 	}
 	ring := newRing(200)
 	a := &Agent{
-		cfg:         cfg,
-		upstream:    upstream,
-		proxy:       NewProxy(upstream, ""),
-		ring:        ring,
-		log:         slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})),
-		wake:        make(chan struct{}, 1),
-		maintenance: make(chan struct{}, 1),
-		maxStreams:  protocol.MaxStreamsPerController,
-		snap:        Snapshot{Version: cfg.Version, Tunnel: "idle", Upstream: "unknown", ProxyTrust: "not_checked", CertificateState: "missing"},
+		cfg:           cfg,
+		upstream:      upstream,
+		proxy:         NewProxy(upstream, ""),
+		ring:          ring,
+		log:           slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})),
+		wake:          make(chan struct{}, 1),
+		maintenance:   make(chan struct{}, 1),
+		maxStreams:    protocol.MaxStreamsPerController,
+		maintainEvery: 30 * time.Second,
+		snap:          Snapshot{Version: cfg.Version, Tunnel: "idle", Upstream: "unknown", ProxyTrust: "not_checked", CertificateState: "missing"},
 	}
 	a.proxy.Observe = func(status int, err error) {
 		a.update(func(s *Snapshot) {
@@ -545,7 +547,7 @@ func (a *Agent) maintain(ctx context.Context) {
 	a.heartbeat(ctx)
 	a.renewTransport(ctx)
 	a.renew(ctx)
-	t := time.NewTicker(30 * time.Second)
+	t := time.NewTicker(a.maintainEvery)
 	defer t.Stop()
 	for {
 		select {
@@ -565,6 +567,7 @@ func (a *Agent) maintain(ctx context.Context) {
 
 func (a *Agent) heartbeat(ctx context.Context) {
 	a.update(func(*Snapshot) {})
+	a.refreshStatus()
 	a.refreshCredential()
 	if a.client.Base == "" || a.readCredential() == "" {
 		return
@@ -764,24 +767,42 @@ func (a *Agent) update(fn func(*Snapshot)) {
 	prevTunnel := a.snap.Tunnel
 	fn(&a.snap)
 	snap := a.snap
-	if a.base != nil {
-		// Persist diagnostics only when they actually change. WriteStatus does a
-		// synchronous fsync; doing it on every user request/heartbeat adds
-		// millisecond-scale latency per request and saturates disk I/O at fleet
-		// scale. The snapshot is diagnostics only — credentials/certs are
-		// persisted separately.
-		raw, err := json.MarshalIndent(snap, "", "  ")
-		if err == nil {
-			raw = append(raw, '\n')
-			if !bytes.Equal(raw, a.lastStatus) {
-				if WriteStatus(a.cfg.StateDir, snap) == nil {
-					a.lastStatus = raw
-				}
-			}
-		}
-	}
+	a.persistLocked(snap, false)
 	a.mu.Unlock()
 	a.emit(prevTunnel, prevCode, snap)
+}
+
+// refreshStatus rewrites the diagnostics snapshot even when it is unchanged.
+// The Home Assistant integration treats status.json mtime as agent liveness,
+// so the periodic maintenance tick must keep the file fresh; otherwise a
+// steady connected tunnel looks like a dead agent after the snapshot age
+// limit. Callers: heartbeat (every maintenance tick).
+func (a *Agent) refreshStatus() {
+	a.mu.Lock()
+	a.persistLocked(a.snap, true)
+	a.mu.Unlock()
+}
+
+// persistLocked writes the snapshot when it changed, or when force is set.
+// Callers hold mu. WriteStatus does a synchronous fsync; doing it on every
+// user request adds millisecond-scale latency per request and saturates disk
+// I/O at fleet scale, so request-path updates skip unchanged snapshots. The
+// snapshot is diagnostics only — credentials/certs are persisted separately.
+func (a *Agent) persistLocked(snap Snapshot, force bool) {
+	if a.base == nil {
+		return
+	}
+	raw, err := json.MarshalIndent(snap, "", "  ")
+	if err != nil {
+		return
+	}
+	raw = append(raw, '\n')
+	if !force && bytes.Equal(raw, a.lastStatus) {
+		return
+	}
+	if WriteStatus(a.cfg.StateDir, snap) == nil {
+		a.lastStatus = raw
+	}
 }
 
 func (a *Agent) emit(prevTunnel, prevCode string, snap Snapshot) {
