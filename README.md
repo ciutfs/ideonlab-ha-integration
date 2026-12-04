@@ -9,11 +9,14 @@ over an outbound, mutually authenticated TLS tunnel. Your Home Assistant keeps
 its normal login; visitors reach it through your personal HTTPS address.
 
 > IdeonLab Connect depends on the hosted IdeonLab infrastructure (account service
-> and tunnel gateway) and requires an active subscription. It is not a
-> self-hosted replacement for a reverse proxy. Service availability depends on
-> the IdeonLab service and your network connection; no uptime guarantee is made.
+> and tunnel gateway). The first connection is free; additional connections use
+> the Plus plan. It is not a self-hosted replacement for a reverse proxy. Service
+> availability depends on the IdeonLab service and your network connection; no
+> uptime guarantee is made.
 
 - Documentation: this README · [Русская версия](README.ru.md)
+- Setup guide: <https://ha.ideonlab.ru/docs>
+- Pricing: <https://ha.ideonlab.ru/pricing>
 - Account & subscription: <https://ha.ideonlab.ru/>
 - Issues: [GitHub Issues](https://github.com/ciutfs/ideonlab-ha-integration/issues)
 - Security reports: [SECURITY.md](SECURITY.md)
@@ -25,7 +28,7 @@ its normal login; visitors reach it through your personal HTTPS address.
   no public IP required on your side.
 - Personal HTTPS address with a publicly trusted Let's Encrypt certificate,
   issued and renewed automatically.
-- Mutual TLS between your agent and the IdeonLab gateway; per-controller
+- Mutual TLS between your agent and the IdeonLab gateway; per-connection
   credentials that can be revoked from your account.
 - Real visitor IP addresses are preserved end to end, so Home Assistant
   features such as IP bans keep working correctly.
@@ -42,7 +45,7 @@ its normal login; visitors reach it through your personal HTTPS address.
 | Home Assistant | 2026.11.0 or newer (Core, Container, OS, Supervised) |
 | Platform | Linux on `x86_64`/`amd64` or `aarch64`/`arm64` |
 | Home Assistant HTTP | Plain HTTP reachable on IPv4 loopback (`127.0.0.1`), default port 8123 (some newer HA OS installations use port 80) |
-| Account | IdeonLab Connect account with an active subscription at <https://ha.ideonlab.ru/> |
+| Account | IdeonLab Connect account at <https://ha.ideonlab.ru/> (first connection is free) |
 
 Not supported: Home Assistant installations that serve **local TLS** on the
 HTTP port, non-Linux hosts, and installations using the `trusted_networks`
@@ -130,7 +133,7 @@ In the IdeonLab Connect setup form provide:
   installations use `80`).
 - Accept the Let's Encrypt CA agreement.
 
-The integration enrolls the controller, starts the agent and obtains the
+The integration enrolls the connection, starts the agent and obtains the
 public certificate. Your personal HTTPS address is shown in the integration
 entities and in your account.
 
@@ -158,7 +161,7 @@ Assistant settings are never changed automatically.
 - **Reconnect** button restarts the agent immediately (the previous process is
   stopped and reaped first).
 - **Options** (integration settings): change the ACME email and local port.
-  Saving reloads the entry; no re-enrollment or new controller is needed.
+  Saving reloads the entry; no re-enrollment or new connection is needed.
   Options override the original values; secrets are never part of options.
 
 ## Updating
@@ -175,16 +178,22 @@ way; state is preserved. Rolling back to 0.2.1 or older is not recommended
 The legacy Supervisor add-on repository `ciutfs/ideonlab-ha-addons` is an
 archive of 0.2.0. Before switching to this integration, stop the add-on and
 disable its autostart. There is no automatic import of the add-on's `/data`
-state; with a one-controller plan, revoke the old controller in your account
+state; with a one-connection plan, revoke the old connection in your account
 and enroll a new one.
 
 ## Security overview
 
-- The agent opens an **outbound mTLS/Yamux tunnel**; each controller has its
+- The agent opens an **outbound mTLS/Yamux tunnel**; each connection has its
   own credentials and certificates, revocable from your account. Revocation
   stops remote access without touching your local Home Assistant.
-- Browser TLS terminates at the local agent; the hop to Home Assistant is
-  plain HTTP on loopback inside your own host.
+- The visitor's public HTTPS connection terminates at the IdeonLab edge
+  (TLS 1.2, HTTP/2); requests reach the agent inside the outbound mTLS
+  tunnel. The hop from the agent to Home Assistant is plain HTTP on loopback
+  inside your own host. There is no end-to-end encryption between the
+  browser and Home Assistant in this mode: the service infrastructure
+  processes HTTP requests to route them. Normal Home Assistant authentication
+  still applies. The agent also supports a legacy mode where visitor TLS
+  terminates at the agent itself.
 - The agent's management listener binds to loopback only, on a dynamic port
   with a random per-run token; it is not reachable through the tunnel.
 - Private keys and credentials are stored in `.storage/ideonlab_connect/`
@@ -205,9 +214,10 @@ credentials and MFA, and keep your host environment trusted.
 
 ## Known limitations
 
-- Requires the hosted IdeonLab service and an active subscription; if the
-  service or your uplink is down, remote access is unavailable. Local Home
-  Assistant operation is unaffected.
+- Requires the hosted IdeonLab service; if the service or your uplink is
+  down, remote access is unavailable. Local Home Assistant operation is
+  unaffected. The first connection is free; additional connections require
+  an active Plus plan.
 - Linux `amd64`/`arm64` only; Home Assistant 2026.11.0+ only.
 - Home Assistant must serve plain HTTP on IPv4 loopback; local-TLS setups are
   not supported by this version.
@@ -229,23 +239,28 @@ No. Visitors open your personal HTTPS address in a browser or the Companion
 app; normal Home Assistant login applies.
 
 **Does the service see my traffic?**
-TLS for your personal address terminates at your local agent. The cloud
-gateway routes the encrypted stream and does not decrypt your browser TLS.
-Account, subscription and connection metadata are processed by the service.
+In the current mode the public HTTPS connection terminates at the IdeonLab
+edge, so the service technically processes HTTP request content to route it;
+no end-to-end encryption is claimed. Traffic between the edge and your agent
+is protected by the mTLS tunnel. Account, subscription and connection
+metadata are processed by the service; no active probes of your Home
+Assistant are performed.
 
 **What happens if my subscription expires?**
-Remote access through the tunnel stops; your local Home Assistant keeps
-working. Renew by contacting support from your account page, then reconnect.
+The free connection keeps working. Additional connections are suspended
+until slots are restored; domains and settings are preserved. Renew by
+contacting support from your account page; no integration reinstall is
+needed.
 
 **Can I move the integration to another Home Assistant?**
-Enroll a new controller with a new one-time code. Revoke the old controller
+Enroll a new connection with a new one-time code. Revoke the old connection
 in your account. Do not run two agents with the same identity.
 
 **Where are the agent's files?**
 In `.storage/ideonlab_connect/` inside your Home Assistant configuration
 directory, not in `custom_components`. Removing the integration stops the
 agent but deliberately keeps the identity for reinstallations; to fully
-remove it, revoke the controller in your account first, then delete that
+remove it, revoke the connection in your account first, then delete that
 directory.
 
 ## Troubleshooting
@@ -329,7 +344,7 @@ any violation; it runs as part of `make package` and in CI.
 
 No open-source license has been declared for this repository's own source
 code yet; distribution terms are being finalized by IdeonLab. The integration
-is distributed to subscribers through HACS releases of this repository.
+is distributed through HACS releases of this repository.
 
 Third-party open-source components bundled in the native agent retain their
 original licenses and authors — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

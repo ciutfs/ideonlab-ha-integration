@@ -1,6 +1,6 @@
 """IdeonLab Connect constants."""
 DOMAIN = "ideonlab_connect"
-VERSION = "0.2.3"
+VERSION = "0.2.4"
 CONF_CODE = "code"
 CONF_EMAIL = "acme_email"
 CONF_PORT = "port"

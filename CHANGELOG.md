@@ -6,6 +6,30 @@ follow the integration `manifest.json` and the published HACS release ZIP.
 
 ## [Unreleased]
 
+## [0.2.4]
+
+### Changed
+
+- Native agent 0.2.4: dual-mode stream dispatch. The agent now serves both
+  payload types on a gateway stream: a TLS handshake record (legacy path,
+  user TLS terminates at the agent) and plaintext HTTP from the service's
+  public HTTPS ingress (TLS terminates at the IdeonLab edge). This matches
+  the current production routing; the previous bundled agent (0.2.3) only
+  served the TLS path. Host check, visitor-IP policy, WebSocket handling and
+  the local upstream are unchanged. No protocol, enrollment or certificate
+  changes; updating requires no re-enrollment.
+- The integration pins `GODEBUG=multipathtcp=0` for the agent process,
+  matching the agent binary default (MPTCP is not used on the tunnel path).
+
+### Documentation
+
+- README (EN/RU): user terminology is now «подключение» / "connection";
+  the Free/Plus/Business model is described (first connection free, extra
+  connections by email request); security section and FAQ state honestly
+  where TLS terminates in the current service mode (public HTTPS at the
+  IdeonLab edge, mTLS tunnel to the agent, no end-to-end encryption claim);
+  links to the website documentation and pricing added.
+
 ## [0.2.3]
 
 ### Fixed

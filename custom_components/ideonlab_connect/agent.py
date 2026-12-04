@@ -83,6 +83,7 @@ def make_env(directory: Path, email: str, port: int) -> dict[str, str]:
         IDEONLAB_ACME_EMAIL=email,
         IDEONLAB_PARENT_PIPE="1",
         IDEONLAB_INTEGRATION_VERSION=VERSION,
+        GODEBUG="multipathtcp=0",
     )
     return env
 

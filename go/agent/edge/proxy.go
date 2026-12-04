@@ -1,6 +1,7 @@
 package edge
 
 import (
+	"bufio"
 	"context"
 	"crypto/tls"
 	"errors"
@@ -162,12 +163,44 @@ func (p *Proxy) rewrite(pr *httputil.ProxyRequest) {
 	}
 }
 
-// ServeConn terminates TLS on one gateway stream and serves a single request
-// flow, including WebSocket hijacking. The raw connection is closed when ctx
-// is cancelled. A normal or hijacked request closes it itself.
+// ServeConn serves one gateway stream, including WebSocket hijacking. The
+// first byte after the PROXY header selects the payload: a TLS handshake
+// record (0x16) is the legacy path where the agent terminates user TLS; any
+// other byte is plaintext HTTP from the gateway's internal ingress behind a
+// TLS-terminating Nginx. Both paths share the same Host check, visitor-address
+// policy and upstream. The raw connection is closed when ctx is cancelled. A
+// normal or hijacked request closes it itself.
 func (p *Proxy) ServeConn(ctx context.Context, raw net.Conn) {
+	br := bufio.NewReader(raw)
+	_ = raw.SetReadDeadline(time.Now().Add(10 * time.Second))
+	first, err := br.Peek(1)
+	_ = raw.SetReadDeadline(time.Time{})
+	if err != nil {
+		_ = raw.Close()
+		return
+	}
+	conn := peekConn{Conn: raw, r: br}
+	if first[0] == 0x16 {
+		p.serveTLS(ctx, conn)
+		return
+	}
+	p.servePlainHTTP(ctx, conn)
+}
+
+func (p *Proxy) serveTLS(ctx context.Context, raw net.Conn) {
 	tlsConn := tls.Server(raw, p.tls)
-	ln := newOneShot(tlsConn)
+	p.serveHTTPConn(ctx, raw, tlsConn)
+}
+
+// servePlainHTTP serves the nginx-terminated ingress payload. The gateway
+// sends one request per stream (Connection: close), except WebSocket
+// upgrades, which hijack the stream like the TLS path.
+func (p *Proxy) servePlainHTTP(ctx context.Context, raw net.Conn) {
+	p.serveHTTPConn(ctx, raw, raw)
+}
+
+func (p *Proxy) serveHTTPConn(ctx context.Context, raw, served net.Conn) {
+	ln := newOneShot(served)
 	srv := &http.Server{
 		Handler:           p,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -190,6 +223,21 @@ func (p *Proxy) ServeConn(ctx context.Context, raw net.Conn) {
 	}()
 	_ = srv.Serve(ln)
 	close(done)
+}
+
+// peekConn preserves bytes buffered by the payload peek.
+type peekConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (c peekConn) Read(p []byte) (int, error) { return c.r.Read(p) }
+
+func (c peekConn) CloseWrite() error {
+	if cw, ok := c.Conn.(interface{ CloseWrite() error }); ok {
+		return cw.CloseWrite()
+	}
+	return c.Conn.Close()
 }
 
 func clientIP(remote string) (string, bool) {
